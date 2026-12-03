@@ -1,0 +1,8 @@
+# Copy to .dev.vars for local development. Never commit .dev.vars or real secrets.
+BETTER_AUTH_SECRET="replace-with-random-secret"
+BETTER_AUTH_URL="http://127.0.0.1:8787"
+DATABASE_URL="postgresql://user:password@ep-shared.us-east-2.aws.neon.tech/neondb?sslmode=require"
+ENTERPRISE_DATABASE_URL="postgresql://user:password@ep-enterprise.us-east-2.aws.neon.tech/neondb?sslmode=require"
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE="postgresql://user:password@ep-shared.us-east-2.aws.neon.tech/neondb?sslmode=require"
+CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE="postgresql://user:password@ep-enterprise.us-east-2.aws.neon.tech/neondb?sslmode=require"
+
