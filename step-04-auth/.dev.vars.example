@@ -1,0 +1,4 @@
+# Better Auth signing secret (generate with: node -e "console.log(crypto.randomUUID() + crypto.randomUUID())")
+BETTER_AUTH_SECRET="replace-with-random-32-plus-char-secret"
+# Public base URL of this Worker (no trailing slash)
+BETTER_AUTH_URL="http://127.0.0.1:8787"
