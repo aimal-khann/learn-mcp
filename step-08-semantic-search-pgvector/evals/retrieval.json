@@ -1,0 +1,63 @@
+[
+  {
+    "company": "org_eval_alpha",
+    "query": "Can I give a 15% discount to a new customer?",
+    "expected": { "documentId": "discount-policy", "lineNumber": 2 }
+  },
+  {
+    "company": "org_eval_alpha",
+    "query": "How much bulk order qualifies for an automatic volume discount?",
+    "expected": { "documentId": "discount-policy", "lineNumber": 3 }
+  },
+  {
+    "company": "org_eval_alpha",
+    "query": "What is our returns rule for opened coffee or rice bags?",
+    "expected": { "documentId": "returns-policy", "lineNumber": 2 }
+  },
+  {
+    "company": "org_eval_alpha",
+    "query": "How many days to return unopened beverages?",
+    "expected": { "documentId": "returns-policy", "lineNumber": 1 }
+  },
+  {
+    "company": "org_eval_alpha",
+    "query": "When does a repeat distributor qualify for Net 15 credit terms?",
+    "expected": { "documentId": "credit-terms", "lineNumber": 2 }
+  },
+  {
+    "company": "org_eval_alpha",
+    "query": "What is the CEO's favorite cricket team?",
+    "expected": "abstain"
+  },
+  {
+    "company": "org_eval_beta",
+    "query": "Can a new customer get a 10% introductory discount?",
+    "expected": { "documentId": "discount-policy", "lineNumber": 2 }
+  },
+  {
+    "company": "org_eval_beta",
+    "query": "Can seasonal promotions be stacked with bulk discounts?",
+    "expected": { "documentId": "discount-policy", "lineNumber": 4 }
+  },
+  {
+    "company": "org_eval_beta",
+    "query": "What proof is needed if goods arrive damaged?",
+    "expected": { "documentId": "returns-policy", "lineNumber": 3 }
+  },
+  {
+    "company": "org_eval_beta",
+    "query": "How long do approved refunds take?",
+    "expected": { "documentId": "returns-policy", "lineNumber": 4 }
+  },
+  {
+    "company": "org_eval_beta",
+    "query": "What is the late fee on overdue invoices past 30 days?",
+    "expected": { "documentId": "credit-terms", "lineNumber": 3 }
+  },
+  {
+    "company": "org_eval_beta",
+    "query": "Do we offer free airplane flights to Antarctica?",
+    "expected": "abstain"
+  }
+]
+
