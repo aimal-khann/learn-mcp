@@ -1,0 +1,23 @@
+[
+  { "id": 1, "intent": "Executive health check", "prompt": "Give me our executive sales KPIs and top customer", "expectedTool": "get_sales_kpis", "expectedWidget": "kpi-dashboard.html" },
+  { "id": 2, "intent": "Threshold progress", "prompt": "How are we doing against our monthly sales threshold?", "expectedTool": "get_sales_kpis", "expectedWidget": "kpi-dashboard.html" },
+  { "id": 3, "intent": "Average order value", "prompt": "What is our average order value and paid order count?", "expectedTool": "get_sales_kpis", "expectedWidget": "kpi-dashboard.html" },
+  { "id": 4, "intent": "Recent orders", "prompt": "Show me our recent orders", "expectedTool": "list_orders", "expectedWidget": "orders-table.html" },
+  { "id": 5, "intent": "Filtered orders", "prompt": "List pending orders for Karachi Foods", "expectedTool": "list_orders", "expectedWidget": "orders-table.html" },
+  { "id": 6, "intent": "Monthly chart", "prompt": "Show a monthly revenue chart", "expectedTool": "get_sales_summary", "expectedWidget": "sales-chart.html" },
+  { "id": 7, "intent": "Product chart", "prompt": "Compare revenue by product", "expectedTool": "get_sales_summary", "expectedWidget": "sales-chart.html" },
+  { "id": 8, "intent": "Customer chart", "prompt": "Rank our top customers by revenue", "expectedTool": "get_sales_summary", "expectedWidget": "sales-chart.html" },
+  { "id": 9, "intent": "Order form", "prompt": "Open the form so I can enter a new sales order", "expectedTool": "open_order_form", "expectedWidget": "order-form.html" },
+  { "id": 10, "intent": "Direct order creation", "prompt": "Create a paid order for CUST-01 with 2 units of PROD-01", "expectedTool": "create_order", "expectedWidget": "order-form.html" },
+  { "id": 11, "intent": "Long-running report", "prompt": "Generate a 2025 year-end sales report task", "expectedTool": "generate_sales_report", "expectedWidget": "task-status.html" },
+  { "id": 12, "intent": "Check report task", "prompt": "Check progress on report task TSK-2025-1234", "expectedTool": "get_task_status", "expectedWidget": "task-status.html" },
+  { "id": 13, "intent": "Draft order build", "prompt": "Add 3 units of PROD-02 to my draft order for CUST-02", "expectedTool": "add_to_draft", "expectedWidget": null },
+  { "id": 14, "intent": "Draft inspection", "prompt": "Show what is in my draft order right now", "expectedTool": "view_draft", "expectedWidget": null },
+  { "id": 15, "intent": "Draft submission", "prompt": "Submit my draft order", "expectedTool": "submit_draft", "expectedWidget": null },
+  { "id": 16, "intent": "Discount policy", "prompt": "Can I give a 15% discount to a new customer?", "expectedTool": "search_sales_policy", "expectedWidget": null },
+  { "id": 17, "intent": "Product discovery", "prompt": "Find products suitable for cafes or bakeries", "expectedTool": "find_products", "expectedWidget": null },
+  { "id": 18, "intent": "Recent events", "prompt": "Show recent order and threshold events", "expectedTool": "list_recent_events", "expectedWidget": null },
+  { "id": 19, "intent": "Company settings", "prompt": "What is our company currency and sales threshold?", "expectedTool": "get_company_settings", "expectedWidget": null },
+  { "id": 20, "intent": "Company identity", "prompt": "Which company am I currently signed in to?", "expectedTool": "list_my_companies", "expectedWidget": null }
+]
+
