@@ -1,0 +1,42 @@
+{
+  "name": "learn-mcp-step-17",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npm run build:widgets && wrangler dev",
+    "test": "npm run build:widgets && vitest run",
+    "deploy": "npm run build:widgets && wrangler deploy",
+    "typecheck": "npm run build:widgets && wrangler types && tsc",
+    "build:widgets": "node widgets/build.mjs",
+    "db:migrate": "node db/migrate.mjs",
+    "db:seed": "node db/seed.mjs",
+    "evals": "node evals/run-evals.mjs"
+  },
+  "dependencies": {
+    "@better-auth/mcp": "^1.7.29",
+    "@better-auth/oauth-provider": "^1.7.29",
+    "@modelcontextprotocol/ext-apps": "^1.0.0",
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@neondatabase/serverless": "^1.0.0",
+    "agents": "^0.34.1",
+    "better-auth": "^1.7.29",
+    "kysely": "^0.28.0",
+    "kysely-d1": "^0.4.0",
+    "postgres": "^3.4.5",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.23.0",
+    "@types/node": "^26.6.11",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^7.0.2",
+    "vitest": "^4.1.0",
+    "wrangler": "^4.168.0"
+  }
+}

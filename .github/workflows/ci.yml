@@ -1,0 +1,30 @@
+name: Step 17 CI — Tests & Evals
+
+on:
+  push:
+    paths:
+      - "step-17-testing-and-observability/**"
+  pull_request:
+    paths:
+      - "step-17-testing-and-observability/**"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: step-17-testing-and-observability
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: step-17-testing-and-observability/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: npm run typecheck
+      - run: npm run evals
+      - run: npm test
+        env:
+          USE_TEST_EMBEDDER: "1"
+
