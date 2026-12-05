@@ -1,0 +1,1311 @@
+import {
+  oauthProviderAuthServerMetadata,
+  oauthProviderOpenIdConfigMetadata,
+} from "@better-auth/oauth-provider";
+import { McpServer } from "@modelcontextprotocol/server";
+import { createMcpHandler } from "agents/mcp/server";
+import { z } from "zod";
+import { createAuth } from "./auth";
+import type { Env } from "./env";
+import {
+  ORDER_FORM_HTML,
+  ORDERS_TABLE_HTML,
+  SALES_CHART_HTML,
+} from "./generated-widgets";
+import {
+  bulkImportOrders,
+  getImportStatus,
+  type ImportQueueMessage,
+  processImportMessage,
+} from "./imports";
+import { renderConsentPage, renderLoginPage } from "./pages";
+import {
+  addPolicyDocument,
+  findProducts,
+  searchSalesPolicy,
+} from "./retrieval";
+import {
+  COMPANY_PLAYBOOK_SKILL_URI,
+  getSkillForTenant,
+  listSkillsForTenant,
+  MONTHLY_REVIEW_SKILL_URI,
+  updateCompanyPlaybook,
+} from "./skills";
+import {
+  createOrder,
+  forTenant,
+  getCompanySettings,
+  getSalesSummary,
+  listOrders,
+  resolveTenantDatabase,
+  updateCompanySettings,
+} from "./sales";
+import {
+  authenticateMcpRequest,
+  type TenantContext,
+} from "./tenant";
+import { getUserStateName, getUserStateStub, UserState } from "./user-state";
+
+export { UserState };
+
+function withCors(response: Response): Response {
+  const headers = new Headers(response.headers);
+  headers.set("Access-Control-Allow-Origin", "*");
+  headers.set(
+    "Access-Control-Allow-Methods",
+    "GET, POST, DELETE, OPTIONS",
+  );
+  headers.set(
+    "Access-Control-Allow-Headers",
+    "Content-Type, Authorization, Accept, MCP-Protocol-Version",
+  );
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+function forbiddenError(message: string) {
+  return {
+    isError: true,
+    content: [{ type: "text" as const, text: `403 Forbidden: ${message}` }],
+  };
+}
+
+async function checkWriteLimit(env: Env, tenant: TenantContext) {
+  const stub = getUserStateStub(env, tenant);
+  const res = await stub.checkWriteRateLimit();
+  if (!res.allowed) {
+    return {
+      isError: true,
+      content: [
+        {
+          type: "text" as const,
+          text: `Rate limit exceeded: maximum ${res.limit} write-tool calls per minute per user. Please wait ${res.retryAfterSeconds} second(s) and try again.`,
+        },
+      ],
+    };
+  }
+  return null;
+}
+
+const ORDERS_TABLE_URI = "ui://stockroom/orders-table.html";
+const SALES_CHART_URI = "ui://stockroom/sales-chart.html";
+const ORDER_FORM_URI = "ui://stockroom/order-form.html";
+
+function createServer(env: Env, tenant: TenantContext): McpServer {
+  const server = new McpServer({
+    name: "stockroom-mcp-apps",
+    version: "0.9.0",
+  });
+
+  const routeInfo = resolveTenantDatabase(env, tenant);
+
+  server.registerResource(
+    "orders_table_ui",
+    ORDERS_TABLE_URI,
+    {
+      title: "Orders Table Widget",
+      description: "Interactive paginated orders table with search and status filters.",
+      mimeType: "text/html;profile=mcp-app",
+      _meta: { ui: { prefersBorder: true } },
+    },
+    async () => ({
+      contents: [
+        {
+          uri: ORDERS_TABLE_URI,
+          mimeType: "text/html;profile=mcp-app",
+          text: ORDERS_TABLE_HTML,
+        },
+      ],
+    }),
+  );
+
+  server.registerResource(
+    "sales_chart_ui",
+    SALES_CHART_URI,
+    {
+      title: "Sales Chart Widget",
+      description: "Interactive revenue bar chart grouped by product, customer, or month.",
+      mimeType: "text/html;profile=mcp-app",
+      _meta: { ui: { prefersBorder: true } },
+    },
+    async () => ({
+      contents: [
+        {
+          uri: SALES_CHART_URI,
+          mimeType: "text/html;profile=mcp-app",
+          text: SALES_CHART_HTML,
+        },
+      ],
+    }),
+  );
+
+  server.registerResource(
+    "order_form_ui",
+    ORDER_FORM_URI,
+    {
+      title: "Order Entry Form Widget",
+      description: "Interactive order-entry form that calls create_order through the host.",
+      mimeType: "text/html;profile=mcp-app",
+      _meta: { ui: { prefersBorder: true } },
+    },
+    async () => ({
+      contents: [
+        {
+          uri: ORDER_FORM_URI,
+          mimeType: "text/html;profile=mcp-app",
+          text: ORDER_FORM_HTML,
+        },
+      ],
+    }),
+  );
+
+  server.registerResource(
+    "monthly_sales_review_skill",
+    MONTHLY_REVIEW_SKILL_URI,
+    {
+      title: "Monthly Sales Review Skill",
+      description: "Shared procedural playbook for monthly sales reviews.",
+      mimeType: "text/markdown",
+    },
+    async () => {
+      const skill = await getSkillForTenant(env, tenant, "monthly-sales-review");
+      return {
+        contents: [
+          {
+            uri: MONTHLY_REVIEW_SKILL_URI,
+            mimeType: "text/markdown",
+            text: skill?.content ?? "",
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerResource(
+    "company_playbook_skill",
+    COMPANY_PLAYBOOK_SKILL_URI,
+    {
+      title: "Company Playbook Skill",
+      description: "Per-company targets, focus products, and sign-off rules (private).",
+      mimeType: "text/markdown",
+    },
+    async () => {
+      const skill = await getSkillForTenant(env, tenant, "company-playbook");
+      return {
+        contents: [
+          {
+            uri: COMPANY_PLAYBOOK_SKILL_URI,
+            mimeType: "text/markdown",
+            text: skill?.content ?? "",
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerTool(
+    "list_orders",
+    {
+      title: "List Orders (Interactive Table)",
+      description:
+        "Show an interactive paginated orders table for the signed-in user's company. Use this whenever the user asks to see, browse, or filter orders.",
+      inputSchema: {
+        customerId: z.string().max(64).optional(),
+        productId: z.string().max(64).optional(),
+        status: z.enum(["paid", "pending", "refunded"]).optional(),
+        startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        cursor: z.string().max(128).optional(),
+        limit: z.number().int().min(1).max(25).optional(),
+      },
+      annotations: { readOnlyHint: true },
+      _meta: { ui: { resourceUri: ORDERS_TABLE_URI } },
+    },
+    async (args) => {
+      const page = await forTenant(env, tenant, (tx) =>
+        listOrders(tx, tenant.orgId, args),
+      );
+      const payload = {
+        company: tenant.orgName,
+        orgId: tenant.orgId,
+        tier: tenant.tier,
+        dbBinding: routeInfo.dbBinding,
+        viaHyperdrive: routeInfo.viaHyperdrive,
+        ...page,
+      };
+      return {
+        content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
+        structuredContent: payload,
+      };
+    },
+  );
+
+  server.registerTool(
+    "get_sales_summary",
+    {
+      title: "Get Sales Summary (Interactive Chart)",
+      description:
+        "Show an interactive sales chart and KPI summary grouped by product, customer, or month. Use this whenever the user asks for charts, analytics, top products, or monthly revenue.",
+      inputSchema: {
+        groupBy: z.enum(["month", "product", "customer"]),
+      },
+      annotations: { readOnlyHint: true },
+      _meta: { ui: { resourceUri: SALES_CHART_URI } },
+    },
+    async ({ groupBy }) => {
+      const rows = await forTenant(env, tenant, (tx) =>
+        getSalesSummary(tx, tenant.orgId, groupBy),
+      );
+      const payload = {
+        company: tenant.orgName,
+        orgId: tenant.orgId,
+        tier: tenant.tier,
+        dbBinding: routeInfo.dbBinding,
+        groupBy,
+        rows,
+      };
+      return {
+        content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
+        structuredContent: payload,
+      };
+    },
+  );
+
+  server.registerTool(
+    "open_order_form",
+    {
+      title: "Open New Order Form",
+      description:
+        "Open an interactive order-entry form pre-loaded with the active company's customers and products. Use this when the user asks for a form or wants to place a new order interactively.",
+      annotations: { readOnlyHint: true },
+      _meta: { ui: { resourceUri: ORDER_FORM_URI } },
+    },
+    async () => {
+      const catalog = await forTenant(env, tenant, async (tx) => {
+        const customers = await tx`
+          SELECT customer_id, name, city
+          FROM customers WHERE org_id = ${tenant.orgId}
+          ORDER BY name ASC
+        `;
+        const products = await tx`
+          SELECT product_id, name, catalog_price::float AS catalog_price
+          FROM products WHERE org_id = ${tenant.orgId} AND active = true
+          ORDER BY name ASC
+        `;
+        return { customers, products };
+      });
+      const payload = {
+        company: tenant.orgName,
+        orgId: tenant.orgId,
+        ...catalog,
+      };
+      return {
+        content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
+        structuredContent: payload,
+      };
+    },
+  );
+
+  server.registerTool(
+    "create_order",
+    {
+      title: "Create Order",
+      description:
+        "Create a new order and its line items in one atomic transaction for the signed-in user's active company. Also callable directly from the Order Form widget.",
+      inputSchema: {
+        customerId: z.string().min(1).max(64),
+        orderDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        status: z.enum(["paid", "pending"]).optional(),
+        items: z
+          .array(
+            z.object({
+              productId: z.string().min(1).max(64),
+              quantity: z.number().int().min(1).max(10_000),
+            }),
+          )
+          .min(1)
+          .max(20),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+      },
+      _meta: { ui: { resourceUri: ORDER_FORM_URI } },
+    },
+    async (args) => {
+      const limited = await checkWriteLimit(env, tenant);
+      if (limited) return limited;
+      try {
+        const created = await forTenant(env, tenant, (tx) =>
+          createOrder(tx, tenant.orgId, args),
+        );
+        const payload = {
+          company: tenant.orgName,
+          orgId: tenant.orgId,
+          tier: tenant.tier,
+          dbBinding: routeInfo.dbBinding,
+          created,
+        };
+        return {
+          content: [{ type: "text", text: JSON.stringify(payload, null, 2) }],
+          structuredContent: payload,
+        };
+      } catch (err) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: err instanceof Error ? err.message : "Failed to create order.",
+            },
+          ],
+        };
+      }
+    },
+  );
+
+  server.registerTool(
+    "list_my_companies",
+    {
+      title: "List My Companies",
+      description:
+        "List all companies the signed-in user belongs to, their role in each, and which company is active for this token. To work in a different company, disconnect and reconnect in your MCP client.",
+      annotations: { readOnlyHint: true },
+    },
+    async () => {
+      const rows = await env.AUTH_DB.prepare(
+        `SELECT o.id AS orgId, o.name, o.slug, m.role
+         FROM member m
+         JOIN organization o ON o.id = m.organizationId
+         WHERE m.userId = ?
+         ORDER BY m.createdAt ASC`,
+      )
+        .bind(tenant.userId)
+        .all<{ orgId: string; name: string; slug: string; role: string }>();
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                activeOrgId: tenant.orgId,
+                activeOrgName: tenant.orgName,
+                activeRole: tenant.role,
+                activeTier: tenant.tier,
+                companies: rows.results ?? [],
+                note: "A token speaks for one company for its whole life. Reconnect to switch companies.",
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerTool(
+    "get_company_settings",
+    {
+      title: "Get Company Settings",
+      description:
+        "Read the active company's settings (currency, fiscal year start month, sales threshold), cached in Workers KV under org:<orgId>:settings.",
+      annotations: { readOnlyHint: true },
+    },
+    async () => {
+      const settings = await getCompanySettings(env, tenant);
+      return {
+        content: [{ type: "text", text: JSON.stringify(settings, null, 2) }],
+      };
+    },
+  );
+
+  server.registerTool(
+    "update_company_settings",
+    {
+      title: "Update Company Settings (Admin Only)",
+      description:
+        "Update currency, fiscal year start month (1-12), or sales threshold for the active company. Requires the admin role.",
+      inputSchema: {
+        currency: z.string().min(3).max(6).optional(),
+        fiscalYearStartMonth: z.number().int().min(1).max(12).optional(),
+        salesThreshold: z.number().min(0).max(10_000_000).optional(),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+      },
+    },
+    async (args) => {
+      if (tenant.role !== "admin") {
+        return forbiddenError(
+          "Only company admins can update company settings.",
+        );
+      }
+      const updated = await updateCompanySettings(env, tenant, args);
+      return {
+        content: [{ type: "text", text: JSON.stringify(updated, null, 2) }],
+      };
+    },
+  );
+
+  server.registerTool(
+    "invite_member",
+    {
+      title: "Invite Company Member (Admin Only)",
+      description:
+        "Invite a user by email to the active company with role 'member' or 'admin'. Requires the admin role.",
+      inputSchema: {
+        email: z.string().email(),
+        role: z.enum(["member", "admin"]).default("member"),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+      },
+    },
+    async ({ email, role }) => {
+      if (tenant.role !== "admin") {
+        return forbiddenError("Only company admins can invite members.");
+      }
+
+      const normalizedEmail = email.trim().toLowerCase();
+      const existingUser = await env.AUTH_DB.prepare(
+        `SELECT id, name, email FROM user WHERE lower(email) = ? LIMIT 1`,
+      )
+        .bind(normalizedEmail)
+        .first<{ id: string; name: string; email: string }>();
+
+      if (existingUser) {
+        const existingMember = await env.AUTH_DB.prepare(
+          `SELECT id FROM member WHERE organizationId = ? AND userId = ? LIMIT 1`,
+        )
+          .bind(tenant.orgId, existingUser.id)
+          .first<{ id: string }>();
+
+        if (existingMember) {
+          await env.AUTH_DB.prepare(
+            `UPDATE member SET role = ? WHERE id = ?`,
+          )
+            .bind(role, existingMember.id)
+            .run();
+        } else {
+          await env.AUTH_DB.prepare(
+            `INSERT INTO member (id, organizationId, userId, role, createdAt) VALUES (?, ?, ?, ?, ?)`,
+          )
+            .bind(
+              `mem_${crypto.randomUUID().slice(0, 12)}`,
+              tenant.orgId,
+              existingUser.id,
+              role,
+              Date.now(),
+            )
+            .run();
+        }
+
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                {
+                  status: "added",
+                  orgId: tenant.orgId,
+                  email: existingUser.email,
+                  role,
+                },
+                null,
+                2,
+              ),
+            },
+          ],
+        };
+      }
+
+      const inviteId = `inv_${crypto.randomUUID().slice(0, 12)}`;
+      await env.AUTH_DB.prepare(
+        `INSERT INTO invitation (id, organizationId, email, role, status, expiresAt, inviterId, createdAt)
+         VALUES (?, ?, ?, ?, 'pending', ?, ?, ?)`,
+      )
+        .bind(
+          inviteId,
+          tenant.orgId,
+          normalizedEmail,
+          role,
+          Date.now() + 7 * 24 * 3600_000,
+          tenant.userId,
+          Date.now(),
+        )
+        .run();
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                status: "invited",
+                invitationId: inviteId,
+                orgId: tenant.orgId,
+                email: normalizedEmail,
+                role,
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerTool(
+    "remove_member",
+    {
+      title: "Remove Company Member (Admin Only)",
+      description:
+        "Remove a member from the active company by userId or email. The removed user loses MCP access on their very next request. Requires the admin role.",
+      inputSchema: {
+        userId: z.string().min(1).max(64).optional(),
+        email: z.string().email().optional(),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+      },
+    },
+    async ({ userId, email }) => {
+      if (tenant.role !== "admin") {
+        return forbiddenError("Only company admins can remove members.");
+      }
+      if (!userId && !email) {
+        return {
+          isError: true,
+          content: [
+            { type: "text", text: "Provide either userId or email to remove." },
+          ],
+        };
+      }
+
+      let targetUserId = userId ?? null;
+      if (!targetUserId && email) {
+        const u = await env.AUTH_DB.prepare(
+          `SELECT id FROM user WHERE lower(email) = ? LIMIT 1`,
+        )
+          .bind(email.trim().toLowerCase())
+          .first<{ id: string }>();
+        targetUserId = u?.id ?? null;
+      }
+
+      if (!targetUserId) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: "Member not found." }],
+        };
+      }
+      if (targetUserId === tenant.userId) {
+        return {
+          isError: true,
+          content: [
+            { type: "text", text: "Admins cannot remove themselves." },
+          ],
+        };
+      }
+
+      const res = await env.AUTH_DB.prepare(
+        `DELETE FROM member WHERE organizationId = ? AND userId = ?`,
+      )
+        .bind(tenant.orgId, targetUserId)
+        .run();
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                removed: (res.meta.changes ?? 0) > 0,
+                orgId: tenant.orgId,
+                targetUserId,
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerTool(
+    "search_sales_policy",
+    {
+      title: "Search Sales Policy (Semantic)",
+      description:
+        "Search the active company's sales policy documents (discounts, returns, credit terms) by meaning using pgvector. Always cite the returned documentId and lineNumber. If abstained is true, tell the user clearly that the company's policies do not cover the question.",
+      inputSchema: {
+        query: z.string().min(2).max(500).describe("The policy question in natural language"),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ query }) => {
+      const result = await forTenant(env, tenant, (tx) =>
+        searchSalesPolicy(tx, env, tenant.orgId, query),
+      );
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              { company: tenant.orgName, orgId: tenant.orgId, ...result },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerTool(
+    "find_products",
+    {
+      title: "Find Products by Meaning",
+      description:
+        "Search the active company's product catalog by meaning (e.g. 'something for cafes' or 'staple rice for restaurants') using pgvector embeddings.",
+      inputSchema: {
+        query: z.string().min(2).max(300).describe("Product need or description"),
+        limit: z.number().int().min(1).max(10).optional(),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ query, limit }) => {
+      const products = await forTenant(env, tenant, (tx) =>
+        findProducts(tx, env, tenant.orgId, query, limit ?? 5),
+      );
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                company: tenant.orgName,
+                orgId: tenant.orgId,
+                query,
+                products,
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerTool(
+    "add_policy_document",
+    {
+      title: "Add or Update Policy Document (Admin Only)",
+      description:
+        "Split a policy document into one passage per line, embed it with Workers AI bge-m3, and replace any previous version for the active company in one transaction. Requires the admin role.",
+      inputSchema: {
+        documentId: z
+          .string()
+          .min(2)
+          .max(64)
+          .regex(/^[a-z0-9-]+$/)
+          .describe("Slug ID like 'shipping-policy'"),
+        title: z.string().min(2).max(120),
+        content: z.string().min(5).max(20_000).describe("One rule per line"),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+      },
+    },
+    async ({ documentId, title, content }) => {
+      if (tenant.role !== "admin") {
+        return forbiddenError("Only company admins can add policy documents.");
+      }
+      try {
+        const res = await forTenant(
+          env,
+          tenant,
+          (tx) =>
+            addPolicyDocument(tx, env, tenant.orgId, documentId, title, content),
+          { seedIfEmpty: false },
+        );
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                { company: tenant.orgName, orgId: tenant.orgId, ...res },
+                null,
+                2,
+              ),
+            },
+          ],
+        };
+      } catch (err) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: err instanceof Error ? err.message : "Failed to add policy document.",
+            },
+          ],
+        };
+      }
+    },
+  );
+
+  server.registerTool(
+    "list_skills",
+    {
+      title: "List Available Skills",
+      description:
+        "List the server's packaged skills (such as monthly-sales-review and the signed-in company's private company-playbook).",
+      annotations: { readOnlyHint: true },
+    },
+    async () => {
+      const listed = await listSkillsForTenant(env, tenant);
+      return {
+        content: [{ type: "text", text: JSON.stringify(listed, null, 2) }],
+      };
+    },
+  );
+
+  server.registerTool(
+    "get_skill",
+    {
+      title: "Load Skill Instructions",
+      description:
+        "Load the full markdown instructions and quoted company data for a skill by name ('monthly-sales-review' or 'company-playbook').",
+      inputSchema: {
+        name: z.enum(["monthly-sales-review", "company-playbook"]),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ name }) => {
+      const skill = await getSkillForTenant(env, tenant, name);
+      if (!skill) {
+        return {
+          isError: true,
+          content: [{ type: "text", text: `Skill not found: ${name}` }],
+        };
+      }
+      return {
+        content: [{ type: "text", text: skill.content }],
+      };
+    },
+  );
+
+  server.registerTool(
+    "update_company_playbook",
+    {
+      title: "Update Company Playbook (Admin Only)",
+      description:
+        "Update the active company's monthly sales target, focus product terms, and sign-off steps stored in Neon and surfaced in the private company-playbook skill. Requires the admin role.",
+      inputSchema: {
+        monthlyTarget: z.number().min(0).max(100_000_000).optional(),
+        focusProductTerms: z.string().min(1).max(240).optional(),
+        signoffSteps: z.string().min(1).max(300).optional(),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+      },
+    },
+    async (args) => {
+      if (tenant.role !== "admin") {
+        return forbiddenError(
+          "Only company admins can update the company playbook.",
+        );
+      }
+      const updated = await updateCompanyPlaybook(env, tenant, args);
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                company: tenant.orgName,
+                orgId: tenant.orgId,
+                ...updated,
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerTool(
+    "add_to_draft",
+    {
+      title: "Add to Draft Order",
+      description:
+        "Save or append customer, date, status, or line items to the signed-in user's strongly consistent Durable Object draft order (survives across chat turns, auto-expires after 24 hours of inactivity).",
+      inputSchema: {
+        customerId: z.string().min(1).max(64).optional(),
+        orderDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        status: z.enum(["paid", "pending"]).optional(),
+        items: z
+          .array(
+            z.object({
+              productId: z.string().min(1).max(64),
+              quantity: z.number().int().min(1).max(10_000),
+            }),
+          )
+          .max(20)
+          .optional(),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+      },
+    },
+    async (args) => {
+      const limited = await checkWriteLimit(env, tenant);
+      if (limited) return limited;
+      const stub = getUserStateStub(env, tenant);
+      const draft = await stub.addToDraft(args);
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                objectName: getUserStateName(tenant),
+                draft,
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerTool(
+    "view_draft",
+    {
+      title: "View Draft Order",
+      description:
+        "Inspect the signed-in user's current draft order stored in their UserState Durable Object.",
+      annotations: { readOnlyHint: true },
+    },
+    async () => {
+      const stub = getUserStateStub(env, tenant);
+      const draft = await stub.viewDraft();
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              {
+                objectName: getUserStateName(tenant),
+                draft,
+              },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerTool(
+    "clear_draft",
+    {
+      title: "Clear Draft Order",
+      description:
+        "Discard the signed-in user's current draft order from their UserState Durable Object.",
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+      },
+    },
+    async () => {
+      const limited = await checkWriteLimit(env, tenant);
+      if (limited) return limited;
+      const stub = getUserStateStub(env, tenant);
+      const res = await stub.clearDraft();
+      return {
+        content: [
+          {
+            type: "text",
+            text: JSON.stringify(
+              { objectName: getUserStateName(tenant), ...res },
+              null,
+              2,
+            ),
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerTool(
+    "submit_draft",
+    {
+      title: "Submit Draft Order",
+      description:
+        "Validate the signed-in user's draft order, create the real order in Neon Postgres inside a transaction, and clear the draft only after the order is saved.",
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+      },
+    },
+    async () => {
+      const limited = await checkWriteLimit(env, tenant);
+      if (limited) return limited;
+      const stub = getUserStateStub(env, tenant);
+      const draft = await stub.viewDraft();
+      if (!draft || !draft.customerId || draft.items.length === 0) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: "Draft order is incomplete. Provide a customerId and at least one item with add_to_draft before submitting.",
+            },
+          ],
+        };
+      }
+      try {
+        const created = await forTenant(env, tenant, (tx) =>
+          createOrder(tx, tenant.orgId, {
+            customerId: draft.customerId!,
+            orderDate: draft.orderDate,
+            status: draft.status,
+            items: draft.items,
+          }),
+        );
+        await stub.clearDraft();
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                {
+                  company: tenant.orgName,
+                  orgId: tenant.orgId,
+                  draftCleared: true,
+                  created,
+                },
+                null,
+                2,
+              ),
+            },
+          ],
+        };
+      } catch (err) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: err instanceof Error ? err.message : "Failed to submit draft.",
+            },
+          ],
+        };
+      }
+    },
+  );
+
+  server.registerTool(
+    "bulk_import_orders",
+    {
+      title: "Bulk Import Orders (Queued)",
+      description:
+        "Queue a CSV of orders (header: customer_id,order_date,status,product_id,quantity) for background processing in batches via Cloudflare Queues. Returns an importId immediately.",
+      inputSchema: {
+        csv: z.string().min(10).max(50_000).describe("CSV text with header customer_id,order_date,status,product_id,quantity"),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+      },
+    },
+    async ({ csv }) => {
+      const limited = await checkWriteLimit(env, tenant);
+      if (limited) return limited;
+      try {
+        const queued = await bulkImportOrders(env, tenant, csv);
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                { company: tenant.orgName, orgId: tenant.orgId, ...queued },
+                null,
+                2,
+              ),
+            },
+          ],
+        };
+      } catch (err) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: err instanceof Error ? err.message : "Failed to queue import.",
+            },
+          ],
+        };
+      }
+    },
+  );
+
+  server.registerTool(
+    "get_import_status",
+    {
+      title: "Get Bulk Import Status",
+      description:
+        "Check progress, completed rows, and summarized row errors for a queued bulk order import by importId.",
+      inputSchema: {
+        importId: z.string().min(4).max(64),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ importId }) => {
+      try {
+        const status = await getImportStatus(env, tenant, importId);
+        return {
+          content: [{ type: "text", text: JSON.stringify(status, null, 2) }],
+        };
+      } catch (err) {
+        return {
+          isError: true,
+          content: [
+            {
+              type: "text",
+              text: err instanceof Error ? err.message : "Import not found.",
+            },
+          ],
+        };
+      }
+    },
+  );
+
+  return server;
+}
+
+export default {
+  async fetch(
+    request: Request,
+    env: Env,
+    ctx: ExecutionContext,
+  ): Promise<Response> {
+    if (request.method === "OPTIONS") {
+      return withCors(new Response(null, { status: 204 }));
+    }
+
+    const url = new URL(request.url);
+    const baseUrl = env.BETTER_AUTH_URL || url.origin;
+
+    if (url.pathname === "/healthz") {
+      return withCors(
+        Response.json({
+          ok: true,
+          step: "07-multi-tenancy",
+          sharedHyperdrive: Boolean(env.HYPERDRIVE),
+          enterpriseHyperdrive: Boolean(env.HYPERDRIVE_ENTERPRISE),
+        }),
+      );
+    }
+
+    if (
+      url.pathname === "/.well-known/oauth-protected-resource" ||
+      url.pathname === "/.well-known/oauth-protected-resource/mcp"
+    ) {
+      return withCors(
+        Response.json({
+          resource: `${baseUrl}/mcp`,
+          authorization_servers: [`${baseUrl}/api/auth`],
+          bearer_methods_supported: ["header"],
+          scopes_supported: ["openid", "profile", "email", "offline_access"],
+        }),
+      );
+    }
+
+    if (
+      url.pathname === "/.well-known/oauth-authorization-server" ||
+      url.pathname === "/.well-known/oauth-authorization-server/api/auth"
+    ) {
+      const auth = createAuth(env, url.origin);
+      const res = await oauthProviderAuthServerMetadata(auth)(request);
+      return withCors(res);
+    }
+
+    if (
+      url.pathname === "/.well-known/openid-configuration" ||
+      url.pathname === "/.well-known/openid-configuration/api/auth" ||
+      url.pathname === "/api/auth/.well-known/openid-configuration"
+    ) {
+      const auth = createAuth(env, url.origin);
+      const res = await oauthProviderOpenIdConfigMetadata(auth)(request);
+      return withCors(res);
+    }
+
+    if (url.pathname === "/login") {
+      return new Response(renderLoginPage(), {
+        headers: { "content-type": "text/html; charset=utf-8" },
+      });
+    }
+
+    if (url.pathname === "/consent") {
+      const scopes = url.searchParams.get("scope") ?? "openid profile email";
+      return new Response(renderConsentPage(scopes), {
+        headers: { "content-type": "text/html; charset=utf-8" },
+      });
+    }
+
+    if (url.pathname.startsWith("/api/auth/")) {
+      const auth = createAuth(env, url.origin);
+      const res = await auth.handler(request);
+      return withCors(res);
+    }
+
+    if (url.pathname === "/mcp") {
+      const authResult = await authenticateMcpRequest(request, env, baseUrl);
+
+      if (!authResult.ok) {
+        const headers: Record<string, string> = {
+          "content-type": "application/json",
+        };
+        if (authResult.wwwAuthenticate) {
+          headers["www-authenticate"] = authResult.wwwAuthenticate;
+        }
+        return withCors(
+          new Response(JSON.stringify({ error: authResult.error }), {
+            status: authResult.status,
+            headers,
+          }),
+        );
+      }
+
+      if (request.method === "POST") {
+        const cloned = request.clone();
+        const rpc = (await cloned.json().catch(() => null)) as {
+          jsonrpc?: string;
+          id?: string | number | null;
+          method?: string;
+          params?: { name?: string };
+        } | null;
+
+        if (rpc?.method === "skills/list") {
+          const listed = await listSkillsForTenant(env, authResult.tenant);
+          return withCors(
+            new Response(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id: rpc.id ?? null,
+                result: listed,
+              }),
+              {
+                status: 200,
+                headers: {
+                  "content-type": "application/json",
+                  "cache-control": "private, no-store",
+                },
+              },
+            ),
+          );
+        }
+
+        if (rpc?.method === "skills/get") {
+          const name = rpc.params?.name ?? "";
+          const skill = await getSkillForTenant(env, authResult.tenant, name);
+          if (!skill) {
+            return withCors(
+              new Response(
+                JSON.stringify({
+                  jsonrpc: "2.0",
+                  id: rpc.id ?? null,
+                  error: { code: -32602, message: `Skill not found: ${name}` },
+                }),
+                {
+                  status: 200,
+                  headers: {
+                    "content-type": "application/json",
+                    "cache-control": "private, no-store",
+                  },
+                },
+              ),
+            );
+          }
+          return withCors(
+            new Response(
+              JSON.stringify({
+                jsonrpc: "2.0",
+                id: rpc.id ?? null,
+                result: {
+                  skill,
+                  cacheScope: skill.cacheScope,
+                },
+              }),
+              {
+                status: 200,
+                headers: {
+                  "content-type": "application/json",
+                  "cache-control": "private, no-store",
+                },
+              },
+            ),
+          );
+        }
+      }
+
+      const mcpHandler = createMcpHandler(
+        () => createServer(env, authResult.tenant),
+        { route: "/mcp" },
+      );
+
+      const res = await mcpHandler(request, env, ctx);
+      return withCors(res);
+    }
+
+    return withCors(
+      Response.json({ error: "Not found" }, { status: 404 }),
+    );
+  },
+
+  async queue(
+    batch: MessageBatch<ImportQueueMessage>,
+    env: Env,
+  ): Promise<void> {
+    for (const msg of batch.messages) {
+      try {
+        await processImportMessage(env, msg.body);
+        msg.ack();
+      } catch (err) {
+        console.error("Queue batch error (will retry):", err);
+        msg.retry();
+      }
+    }
+  },
+};
