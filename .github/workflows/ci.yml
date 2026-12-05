@@ -1,26 +1,37 @@
-name: Step 17 CI — Tests & Evals
+name: CI/CD — Tests, Evals & Staged Deploy
 
 on:
   push:
+    branches: [main]
     paths:
       - "step-17-testing-and-observability/**"
+      - "step-18-deploy-and-test/**"
   pull_request:
     paths:
       - "step-17-testing-and-observability/**"
+      - "step-18-deploy-and-observability/**"
+  workflow_dispatch:
+    inputs:
+      deploy_production:
+        description: "Deploy Step 18 to production after staging checks pass"
+        required: false
+        default: "false"
+        type: choice
+        options: ["false", "true"]
 
 jobs:
-  test:
+  test-and-eval:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: step-17-testing-and-observability
+        working-directory: step-18-deploy-and-test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
           cache: npm
-          cache-dependency-path: step-17-testing-and-observability/package-lock.json
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
       - run: npm ci --legacy-peer-deps
       - run: npm run typecheck
       - run: npm run evals
@@ -28,3 +39,41 @@ jobs:
         env:
           USE_TEST_EMBEDDER: "1"
 
+  deploy-staging:
+    needs: test-and-eval
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: npm run deploy:staging
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+
+  deploy-production:
+    needs: test-and-eval
+    if: github.event_name == 'workflow_dispatch' && github.event.inputs.deploy_production == 'true'
+    environment: production
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: npm run deploy:production
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
