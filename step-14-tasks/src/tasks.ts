@@ -160,6 +160,11 @@ export async function getTask(
     throw new Error(`Task "${taskId}" not found for your company.`);
   }
 
+  const parsedSummary =
+    typeof row.summary_json === "string"
+      ? (JSON.parse(row.summary_json) as SalesReportSummary)
+      : row.summary_json;
+
   return {
     taskId: row.report_id,
     status: row.task_status,
@@ -176,7 +181,7 @@ export async function getTask(
     ...(row.task_status === "input_required" && row.input_request_json
       ? { inputRequests: [row.input_request_json] }
       : {}),
-    ...(row.task_status === "completed" ? { summary: row.summary_json } : {}),
+    ...(row.task_status === "completed" ? { summary: parsedSummary } : {}),
     ...(row.error_message ? { error: row.error_message } : {}),
   };
 }

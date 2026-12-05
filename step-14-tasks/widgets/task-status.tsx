@@ -13,10 +13,6 @@ interface TaskPayload {
   startDate?: string | null;
   endDate?: string | null;
   error?: string | null;
-  inputRequests?: Array<{
-    requestId: string;
-    message: string;
-  }>;
   summary?: {
     year: number;
     orderCount: number;
@@ -37,6 +33,36 @@ interface TaskPayload {
   } | null;
 }
 
+function parseTaskResult(result: {
+  structuredContent?: unknown;
+  content?: Array<{ type?: string; text?: string }>;
+}): TaskPayload | null {
+  const normalize = (p: TaskPayload | null | undefined): TaskPayload | null => {
+    if (!p?.taskId) return null;
+    let summary = p.summary;
+    if (typeof summary === "string") {
+      try {
+        summary = JSON.parse(summary) as TaskPayload["summary"];
+      } catch {
+        summary = null;
+      }
+    }
+    return { ...p, summary };
+  };
+
+  const sc = normalize(result.structuredContent as TaskPayload | undefined);
+  if (sc) return sc;
+  const text = result.content?.find((c) => c.type === "text")?.text;
+  if (text) {
+    try {
+      return normalize(JSON.parse(text) as TaskPayload);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 function TaskStatusApp() {
   const [payload, setPayload] = useState<TaskPayload>({});
   const [busy, setBusy] = useState(false);
@@ -46,9 +72,9 @@ function TaskStatusApp() {
     capabilities: {},
     onAppCreated: (createdApp) => {
       createdApp.ontoolresult = (result) => {
-        const sc = result.structuredContent as TaskPayload | undefined;
-        if (sc?.taskId) {
-          setPayload(sc);
+        const parsed = parseTaskResult(result);
+        if (parsed) {
+          setPayload(parsed);
         }
       };
     },
@@ -56,17 +82,14 @@ function TaskStatusApp() {
 
   useHostStyles(app, app?.getHostContext());
 
-  const runAction = async (
-    name: string,
-    args: Record<string, unknown>,
-  ) => {
+  const runAction = async (name: string, args: Record<string, unknown>) => {
     if (!app || busy) return;
     setBusy(true);
     try {
       const res = await app.callServerTool({ name, arguments: args });
-      const sc = res.structuredContent as TaskPayload | undefined;
-      if (sc?.taskId) {
-        setPayload(sc);
+      const parsed = parseTaskResult(res);
+      if (parsed) {
+        setPayload(parsed);
       }
     } finally {
       setBusy(false);
@@ -75,88 +98,76 @@ function TaskStatusApp() {
 
   const progress = Math.max(0, Math.min(100, payload.progress ?? 0));
   const status = payload.status ?? "working";
+  const badgeClass =
+    status === "completed"
+      ? "badge badge-paid"
+      : status === "failed" || status === "cancelled"
+        ? "badge badge-refunded"
+        : "badge badge-pending";
 
   return (
     <>
       <style>{WIDGET_CSS}</style>
-      <div className="sr-wrap">
-        <div className="sr-card">
-          <div className="sr-head">
-            <div>
-              <h2 className="sr-title">
-                Sales Report Task {payload.taskId ? `· ${payload.taskId}` : ""}
-              </h2>
-              <p className="sr-sub">
-                {payload.statusMessage ?? "Waiting for task status..."}
-              </p>
-            </div>
-            <span className={`sr-pill sr-pill-${status}`}>
-              {status.toUpperCase()}
-            </span>
+      <div className="card">
+        <div className="header">
+          <div>
+            <h2 className="title">
+              Sales Report Task {payload.taskId ? `· ${payload.taskId}` : ""}
+            </h2>
+            <p className="sub">
+              {payload.statusMessage ?? "Loading task status..."}
+            </p>
           </div>
+          <span className={badgeClass}>{status}</span>
+        </div>
 
-          <div
-            style={{
-              height: "8px",
-              borderRadius: "999px",
-              background: "rgba(128,128,128,0.2)",
-              overflow: "hidden",
-              margin: "10px 0 14px",
-            }}
-          >
+        <div className="form-body">
+          <div>
             <div
               style={{
-                width: `${progress}%`,
-                height: "100%",
-                background:
-                  status === "failed" || status === "cancelled"
-                    ? "#ef4444"
-                    : status === "completed"
-                      ? "#10b981"
-                      : "#3b82f6",
-                transition: "width 0.25s ease",
+                display: "flex",
+                justifyContent: "space-between",
+                fontSize: "12px",
+                marginBottom: "6px",
               }}
-            />
-          </div>
-
-          <div
-            style={{
-              display: "flex",
-              gap: "8px",
-              flexWrap: "wrap",
-              alignItems: "center",
-              marginBottom: "12px",
-              fontSize: "12px",
-              opacity: 0.85,
-            }}
-          >
-            <span>Step: {payload.currentStep ?? "—"}</span>
-            <span>·</span>
-            <span>Progress: {progress}%</span>
-            {payload.startDate && payload.endDate && (
-              <>
-                <span>·</span>
-                <span>
-                  Range: {payload.startDate} to {payload.endDate}
-                </span>
-              </>
-            )}
+            >
+              <span>Step: {payload.currentStep ?? "—"}</span>
+              <span>{progress}%</span>
+            </div>
+            <div className="bar-track">
+              <div
+                className="bar-fill"
+                style={{
+                  width: `${progress}%`,
+                  background:
+                    status === "failed" || status === "cancelled"
+                      ? "#ef4444"
+                      : status === "completed"
+                        ? "#10b981"
+                        : "#3b82f6",
+                }}
+              />
+            </div>
           </div>
 
           {payload.taskId && (
-            <div style={{ display: "flex", gap: "8px", flexWrap: "wrap", marginBottom: "12px" }}>
+            <div className="toolbar">
               <button
-                className="sr-btn"
+                className="btn btn-primary"
                 disabled={busy}
-                onClick={() => runAction("get_task_status", { taskId: payload.taskId })}
+                onClick={() =>
+                  runAction("get_task_status", { taskId: payload.taskId })
+                }
               >
                 {busy ? "Refreshing..." : "Refresh Status"}
               </button>
               {(status === "working" || status === "input_required") && (
                 <button
-                  className="sr-btn"
+                  className="btn"
                   disabled={busy}
-                  onClick={() => runAction("cancel_task", { taskId: payload.taskId })}
+                  onClick={() =>
+                    runAction("cancel_task", { taskId: payload.taskId })
+                  }
                 >
                   Cancel Task
                 </button>
@@ -164,19 +175,25 @@ function TaskStatusApp() {
               {status === "input_required" && (
                 <>
                   <button
-                    className="sr-btn"
+                    className="btn btn-primary"
                     disabled={busy}
                     onClick={() =>
-                      runAction("confirm_task", { taskId: payload.taskId, confirm: true })
+                      runAction("confirm_task", {
+                        taskId: payload.taskId,
+                        confirm: true,
+                      })
                     }
                   >
                     Confirm &amp; Run
                   </button>
                   <button
-                    className="sr-btn"
+                    className="btn"
                     disabled={busy}
                     onClick={() =>
-                      runAction("confirm_task", { taskId: payload.taskId, confirm: false })
+                      runAction("confirm_task", {
+                        taskId: payload.taskId,
+                        confirm: false,
+                      })
                     }
                   >
                     Decline
@@ -186,56 +203,60 @@ function TaskStatusApp() {
             </div>
           )}
 
-          {payload.error && (
-            <p style={{ color: "#ef4444", fontSize: "13px" }}>{payload.error}</p>
-          )}
+          {payload.error && <div className="alert-err">{payload.error}</div>}
+          {error && <div className="alert-err">{String(error)}</div>}
+        </div>
 
-          {payload.summary && (
-            <div style={{ marginTop: "12px" }}>
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
-                  gap: "10px",
-                  marginBottom: "12px",
-                }}
-              >
-                <div className="sr-card" style={{ padding: "10px" }}>
-                  <div style={{ fontSize: "11px", opacity: 0.7 }}>Total Orders</div>
-                  <div style={{ fontSize: "20px", fontWeight: 700 }}>
-                    {payload.summary.orderCount}
-                  </div>
-                </div>
-                <div className="sr-card" style={{ padding: "10px" }}>
-                  <div style={{ fontSize: "11px", opacity: 0.7 }}>Total Revenue</div>
-                  <div style={{ fontSize: "20px", fontWeight: 700 }}>
-                    {payload.summary.totalRevenue.toFixed(2)}
-                  </div>
+        {payload.summary && (
+          <>
+            <div className="kpis">
+              <div className="kpi">
+                <div className="kpi-label">Year</div>
+                <div className="kpi-val">{payload.summary.year}</div>
+              </div>
+              <div className="kpi">
+                <div className="kpi-label">Total Orders</div>
+                <div className="kpi-val">{payload.summary.orderCount}</div>
+              </div>
+              <div className="kpi">
+                <div className="kpi-label">Total Revenue</div>
+                <div className="kpi-val">
+                  {Number(payload.summary.totalRevenue ?? 0).toFixed(2)}
                 </div>
               </div>
+            </div>
 
-              <table className="sr-table">
+            <div className="table-wrap">
+              <table>
                 <thead>
                   <tr>
                     <th>Month</th>
-                    <th>Orders</th>
-                    <th>Revenue</th>
+                    <th className="num">Orders</th>
+                    <th className="num">Revenue</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {payload.summary.byMonth.map((m) => (
+                  {(payload.summary.byMonth ?? []).map((m) => (
                     <tr key={m.month}>
                       <td>{m.month}</td>
-                      <td>{m.orderCount}</td>
-                      <td>{m.revenue.toFixed(2)}</td>
+                      <td className="num">{m.orderCount}</td>
+                      <td className="num">{Number(m.revenue ?? 0).toFixed(2)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          )}
+          </>
+        )}
 
-          {error && <p style={{ color: "#ef4444" }}>{String(error)}</p>}
+        <div className="footer">
+          <span>
+            Range:{" "}
+            {payload.startDate && payload.endDate
+              ? `${payload.startDate} to ${payload.endDate}`
+              : "—"}
+          </span>
+          <span>MCP Tasks + Cloudflare Workflows</span>
         </div>
       </div>
     </>
@@ -246,4 +267,3 @@ const root = document.getElementById("root");
 if (root) {
   createRoot(root).render(<TaskStatusApp />);
 }
-

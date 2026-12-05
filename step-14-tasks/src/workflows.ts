@@ -776,6 +776,11 @@ export async function getReportStatus(
     }
   }
 
+  const parsedSummary =
+    typeof row.summary_json === "string"
+      ? (JSON.parse(row.summary_json) as SalesReportSummary)
+      : row.summary_json;
+
   return {
     runId: row.report_id,
     year: row.year,
@@ -785,7 +790,7 @@ export async function getReportStatus(
     createdByUserId: row.created_by_user_id,
     approvedByUserId: row.approved_by_user_id,
     error: row.error_message,
-    summary: row.summary_json,
+    summary: parsedSummary,
     publishedAt: row.published_at,
     updatedAt: row.updated_at,
   };
