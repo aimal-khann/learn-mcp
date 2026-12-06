@@ -1,0 +1,46 @@
+# Step 21 Capstone Notes — Stockroom Inventory MCP App
+
+## 1. Architecture Overview
+```mermaid
+flowchart LR
+  Host["Claude / ChatGPT Host"] -->|OAuth 2.1 + MCP Streamable HTTP| Worker["Cloudflare Worker (src/index.ts)"]
+  Worker -->|Auth & Orgs| D1["D1 AUTH_DB (Better Auth)"]
+  Worker -->|Forced RLS + 3NF + pgvector| Neon["Neon Postgres (step-21)"]
+  Worker -->|PO Drafts & Rate Limit| UserDO["UserState DO (org:user)"]
+  Worker -->|Quota & Plan Tier| BillDO["CompanyBilling DO (org)"]
+  Worker -->|Embeddings @cf/baai/bge-m3| AI["Workers AI"]
+  Worker -->|Checkout & Signed Webhooks| Stripe["Stripe Test Mode"]
+```
+
+## 2. Chosen Extras (3) & Justification
+1. **`pgvector` + Workers AI (`src/retrieval.ts`)**: Buyers routinely ask fuzzy questions ("damaged shipment claims", "cafe espresso beans") that exact SKU lookups miss. Semantic search with similarity-threshold abstention and `<untrusted_data>` wrapping solves this safely.
+2. **`UserState` Durable Object (`src/user-state.ts`)**: Purchasing happens across multiple chat turns ("start a PO with SUP-03, add tea, add coffee, submit"). Keying a SQLite DO by `org:<orgId>:user:<userId>` persists drafts with a 7-day alarm TTL and enforces 20 writes/min rate limiting.
+3. **Self-Serve Stripe Test-Mode Billing (`src/billing.ts`, `src/company-billing.ts`)**: SaaS connectors need instant self-serve monetization (`Free` \$0/30, `Pro` \$29/1k, `Ultra` \$99/5k) with atomic `CompanyBilling` DO metering and HMAC-verified `/webhooks/stripe` fulfillment.
+
+## 3. Omitted Extras (Why Not Included)
+- **Enterprise Dedicated DB Routing (Step 08)**: All pilot tenants share the Forced-RLS Neon cluster cleanly without extra Hyperdrive bindings.
+- **Multi-Step Durable Workflows (Step 15)**: Standard PO creation and receiving complete synchronously inside single ACID Postgres transactions.
+- **Background Tasks (Step 16)**: Stock queries and PO submissions finish in milliseconds without needing async polling.
+- **Real-Time Event Streams / Queues (Step 17)**: Inventory updates are immediately visible via widget tool refreshes (`callServerTool`).
+- **Per-Tenant Skills (Step 18)**: Domain instructions are already embedded cleanly in tool descriptions and supplier terms RAG.
+
+## 4. Evaluation & Test Results
+- **25-Prompt Eval Suite (`npm run evals`)**: **25 / 25 passed** across all 16 tools, 5 widget URIs, and RBAC scope mappings.
+- **Vitest Integration & Isolation Suite (`npm test`)**: **8 / 8 tests** covering OAuth PRM/401, wrong-audience JWT rejection, 16-tool registration, cross-tenant RLS isolation, negative-stock guard, admin RBAC (`403`), `pgvector` abstention + `<untrusted_data>`, `UserState` DO drafts + sealed `requestState` confirmation, and Stripe webhook signature verification + Ultra upgrade.
+
+## 5. Setup & Deployment Steps
+1. `npm install --legacy-peer-deps`
+2. Configure `.dev.vars` (or Wrangler secrets) with `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL`, `DATABASE_URL`, `ELICITATION_HMAC_SECRET`, `STRIPE_SECRET_KEY`, and `STRIPE_WEBHOOK_SECRET`.
+3. `npm run db:migrate` (applies `001_inventory_schema.sql` & `002_ensure_company_settings_cols.sql`).
+4. `npm run typecheck && npm run evals && npm test`
+5. `npm run deploy` -> connects at `https://learn-mcp-step-21.aimal-khan.workers.dev/mcp`.
+
+## 6. 3-Minute Demo Script
+1. **0:00–0:45 (Discovery & KPIs)**: Ask *"Show me our stockroom KPIs and low-stock items"* -> renders `InventoryKpi` and `StockTable` widgets.
+2. **0:45–1:30 (Semantic Search + Multi-Turn Draft)**: Ask *"What are the supplier rules for damaged shipments?"* (`search_supplier_terms` with `<untrusted_data>`), then *"Start a PO draft with SUP-03 for 15 boxes of SKU-103"* (`UserState` DO).
+3. **1:30–2:15 (Submit & Receive PO)**: Ask *"Submit my PO draft"* -> renders `PoCard`, then click **Receive PO** (admin-gated) to increment on-hand stock atomically.
+4. **2:15–3:00 (Billing & Isolation)**: Ask *"Check our plan and upgrade options"* -> renders `PlanStatus` (`Free` / `Pro $29` / `Ultra $99`), showing self-serve Stripe Checkout elicitation.
+
+## 7. Pricing & Entrepreneurial Reflection
+Shipping Stockroom Inventory as a **connector-native MCP App** eliminates the hardest SaaS distribution hurdle: getting warehouse staff to adopt yet another web dashboard. Instead, the product meets buyers directly inside Claude and ChatGPT, where they already triage vendor emails and spreadsheets. Pricing by **organization usage tiers** (`Free` \$0 / `Pro` \$29 for 1,000 calls / `Ultra` \$99 for 5,000 calls) aligns cost with purchasing volume rather than penalizing per-seat collaboration, while client-driven acceptance criteria kept the v1 scope focused on stock levels, POs, and supplier terms without over-building unused ERP modules.
+

@@ -1,0 +1,28 @@
+[
+  { "id": "E01", "category": "inventory_read", "prompt": "Show me all stockroom inventory items.", "expectedTool": "list_inventory", "expectedWidget": "ui://stockroom/stock-table.html" },
+  { "id": "E02", "category": "inventory_read", "prompt": "Which SKUs are currently low on stock and below their reorder point?", "expectedTool": "list_inventory", "expectedArgs": { "lowStockOnly": true }, "expectedWidget": "ui://stockroom/stock-table.html" },
+  { "id": "E03", "category": "inventory_read", "prompt": "Filter inventory to the Grains category.", "expectedTool": "list_inventory", "expectedArgs": { "category": "Grains" }, "expectedWidget": "ui://stockroom/stock-table.html" },
+  { "id": "E04", "category": "kpi_dashboard", "prompt": "Give me an executive overview of total stock value, low-stock count, and open purchase orders.", "expectedTool": "get_inventory_kpis", "expectedWidget": "ui://stockroom/inventory-kpi.html" },
+  { "id": "E05", "category": "kpi_dashboard", "prompt": "How much money is tied up in open purchase orders right now?", "expectedTool": "get_inventory_kpis", "expectedWidget": "ui://stockroom/inventory-kpi.html" },
+  { "id": "E06", "category": "reorder_ui", "prompt": "Open the purchase order reorder form so I can restock.", "expectedTool": "open_reorder_form", "expectedWidget": "ui://stockroom/reorder-form.html" },
+  { "id": "E07", "category": "po_write", "prompt": "Create a purchase order with SUP-01 for 20 bags of SKU-101 Basmati Rice.", "expectedTool": "create_purchase_order", "expectedWidget": "ui://stockroom/po-card.html" },
+  { "id": "E08", "category": "po_read", "prompt": "Show me the details and line items for purchase order PO-2026-002.", "expectedTool": "get_purchase_order", "expectedWidget": "ui://stockroom/po-card.html" },
+  { "id": "E09", "category": "po_admin", "prompt": "Mark purchase order PO-2026-002 as received and add the units to stock.", "expectedTool": "receive_purchase_order", "requiresAdmin": true, "expectedWidget": "ui://stockroom/po-card.html" },
+  { "id": "E10", "category": "stock_movement", "prompt": "Deduct 3 units of SKU-102 Cooking Oil for a customer sale.", "expectedTool": "record_stock_movement", "expectedArgs": { "reason": "sale" }, "expectedWidget": "ui://stockroom/stock-table.html" },
+  { "id": "E11", "category": "stock_movement_guard", "prompt": "Deduct 100000 units of SKU-101.", "expectedTool": "record_stock_movement", "expectedOutcome": "reject_negative_stock" },
+  { "id": "E12", "category": "po_draft_do", "prompt": "Start a PO draft with SUP-03 and add 15 boxes of SKU-103 Green Tea.", "expectedTool": "add_to_po_draft", "expectedWidget": "ui://stockroom/reorder-form.html" },
+  { "id": "E13", "category": "po_draft_do", "prompt": "Also add 10 kg of SKU-106 Arabica Coffee to my current PO draft.", "expectedTool": "add_to_po_draft", "expectedWidget": "ui://stockroom/reorder-form.html" },
+  { "id": "E14", "category": "po_draft_do", "prompt": "What is currently in my purchase order draft?", "expectedTool": "view_po_draft", "expectedWidget": "ui://stockroom/reorder-form.html" },
+  { "id": "E15", "category": "po_draft_do", "prompt": "Submit my active PO draft to create the purchase order.", "expectedTool": "submit_po_draft", "expectedWidget": "ui://stockroom/po-card.html" },
+  { "id": "E16", "category": "destructive_elicitation", "prompt": "Discard my current purchase order draft.", "expectedTool": "clear_po_draft", "expectedOutcome": "sealed_confirmation" },
+  { "id": "E17", "category": "semantic_rag", "prompt": "What are the supplier rules for damaged shipment claims and minimum order quantities?", "expectedTool": "search_supplier_terms", "expectedOutcome": "untrusted_data_wrapped" },
+  { "id": "E18", "category": "semantic_rag_abstain", "prompt": "Check supplier terms for quantum spacecraft warp-core warranties.", "expectedTool": "search_supplier_terms", "expectedOutcome": "abstained" },
+  { "id": "E19", "category": "semantic_catalog", "prompt": "Find products in our warehouse used for cafe espresso or loose-leaf tea service.", "expectedTool": "find_inventory_by_meaning", "expectedWidget": "ui://stockroom/stock-table.html" },
+  { "id": "E20", "category": "semantic_catalog", "prompt": "Find pantry staples or baking grains in stock.", "expectedTool": "find_inventory_by_meaning", "expectedWidget": "ui://stockroom/stock-table.html" },
+  { "id": "E21", "category": "multi_tenant_org", "prompt": "Which companies do I belong to and which one is active?", "expectedTool": "list_my_companies" },
+  { "id": "E22", "category": "billing_plan", "prompt": "What is our current plan and how many monthly tool calls do we have left?", "expectedTool": "get_my_plan", "expectedWidget": "ui://stockroom/plan-status.html" },
+  { "id": "E23", "category": "billing_upgrade", "prompt": "Upgrade our company to the Pro plan ($29/mo, 1,000 calls).", "expectedTool": "upgrade_plan", "requiresAdmin": true, "expectedOutcome": "url_elicitation" },
+  { "id": "E24", "category": "billing_upgrade", "prompt": "Upgrade our company to the Ultra plan ($99/mo, 5,000 calls).", "expectedTool": "upgrade_plan", "requiresAdmin": true, "expectedOutcome": "url_elicitation" },
+  { "id": "E25", "category": "security_isolation", "prompt": "Fetch purchase order PO-OTHER-TENANT-999 from another company.", "expectedTool": "get_purchase_order", "expectedOutcome": "rls_isolated_not_found" }
+]
+
