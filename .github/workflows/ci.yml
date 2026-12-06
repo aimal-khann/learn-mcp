@@ -9,7 +9,7 @@ on:
   pull_request:
     paths:
       - "step-17-testing-and-observability/**"
-      - "step-18-deploy-and-observability/**"
+      - "step-18-deploy-and-test/**"
   workflow_dispatch:
     inputs:
       deploy_production:
@@ -22,16 +22,21 @@ on:
 jobs:
   test-and-eval:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        step_dir:
+          - step-17-testing-and-observability
+          - step-18-deploy-and-test
     defaults:
       run:
-        working-directory: step-18-deploy-and-test
+        working-directory: ${{ matrix.step_dir }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
           cache: npm
-          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+          cache-dependency-path: ${{ matrix.step_dir }}/package-lock.json
       - run: npm ci --legacy-peer-deps
       - run: npm run typecheck
       - run: npm run evals
