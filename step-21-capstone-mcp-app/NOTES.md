@@ -1,3 +1,5 @@
+Live MCP URL: `https://learn-mcp-step-21.aimal-khan.workers.dev/mcp`
+
 # Step 21 Capstone Notes — Stockroom Inventory MCP App
 
 ## 1. Architecture Overview

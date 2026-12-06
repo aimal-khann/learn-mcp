@@ -1,3 +1,5 @@
+Live MCP URL: `https://learn-mcp-step-05.aimal-khan.workers.dev/mcp`
+
 # Step 05: Relational Databases & Normal Forms with Neon
 
 ## Architecture
