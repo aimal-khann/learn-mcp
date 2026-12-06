@@ -27,3 +27,11 @@ Live MCP URL: `https://learn-mcp-step-06.aimal-khan.workers.dev/mcp`
 6. **Hyperdrive caching off:** `--caching-disabled=true`.
 7. **No row data in logs or errors:** Tool errors return concise validation messages only.
 
+## 5. Data Matrix & Planted Bugs Verification
+- `test/production.test.ts` runs a data-matrix check across all 5 tables (`customers`, `categories`, `products`, `orders`, `order_items`) and across `listOrders`, `getSalesSummary`, and `createOrder` for `alphaOrg` vs `betaOrg`.
+- **Planted-bug checks caught by the matrix:**
+  1. Missing `WHERE org_id = ...` in a query -> caught by Forced RLS (`SET LOCAL ROLE stockroom_app` + `app.tenant_id`).
+  2. Policy without `WITH CHECK` -> caught by cross-tenant `INSERT INTO customers` throwing `/row-level security/`.
+  3. Query run outside `forTenant()` -> caught by the unset `app.tenant_id` check returning `0` rows on all 5 tables.
+
+

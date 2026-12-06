@@ -208,6 +208,34 @@ describe("step-07-multi-tenancy cross-tenant isolation", () => {
 
     const afterRemoval = await callMcp(memberToken, 5, "list_my_companies");
     expect(afterRemoval.status).toBe(403);
+
+    // 5. Guessed cross-tenant IDs and unauthorized company switching are blocked
+    const guessedOrder = await callMcp(adminToken, 6, "list_orders", {
+      customerId: "CUST-ENT-ONLY",
+    });
+    const guessedOrdersJson = JSON.parse(
+      guessedOrder.body.result?.content?.[0]?.text ?? "{}",
+    ) as { orders?: unknown[] };
+    expect(guessedOrdersJson.orders ?? []).toHaveLength(0);
+
+    // Attempting to point activeOrganizationId to Enterprise Co B without membership -> 403
+    await env.AUTH_DB.prepare(
+      `INSERT INTO session (id, expiresAt, token, createdAt, updatedAt, userId, activeOrganizationId)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    )
+      .bind(
+        "sess_unauth_switch",
+        new Date(Date.now() + 3600_000).toISOString(),
+        "tok_unauth_switch",
+        new Date().toISOString(),
+        new Date().toISOString(),
+        "u_admin_a",
+        entOrg,
+      )
+      .run();
+
+    const unauthSwitch = await callMcp(adminToken, 7, "get_company_settings");
+    expect(unauthSwitch.status).toBe(403);
   }, 90_000);
 });
 

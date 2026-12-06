@@ -847,7 +847,7 @@ export default {
       return withCors(
         Response.json({
           ok: true,
-          step: "07-multi-tenancy",
+          step: "10-skills-over-mcp",
           sharedHyperdrive: Boolean(env.HYPERDRIVE),
           enterpriseHyperdrive: Boolean(env.HYPERDRIVE_ENTERPRISE),
         }),

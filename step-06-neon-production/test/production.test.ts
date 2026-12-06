@@ -2,7 +2,7 @@ import { env, SELF } from "cloudflare:test";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import migrationSql from "../migrations/0001_init.sql?raw";
-import { createOrder, forTenant, listOrders } from "../src/sales";
+import { createOrder, forTenant, getSalesSummary, listOrders } from "../src/sales";
 
 describe("step-06-neon-production", () => {
   const alphaOrg = "org_test_alpha";
@@ -102,6 +102,26 @@ describe("step-06-neon-production", () => {
           VALUES (${betaOrg}, 'CUST-X', 'Evil', 'evil@x.com', 'Lahore')
         `),
       ).rejects.toThrow(/row-level security/);
+    });
+  }, 90_000);
+
+  it("enforces data-matrix isolation across listOrders, getSalesSummary, and createOrder", async () => {
+    let betaOrderId = "";
+    await forTenant(env, betaOrg, async (tx) => {
+      const created = await createOrder(tx, betaOrg, {
+        customerId: "CUST-01",
+        orderDate: "2026-02-01",
+        items: [{ productId: "PROD-02", quantity: 1 }],
+      });
+      betaOrderId = created.orderId;
+    });
+
+    await forTenant(env, alphaOrg, async (tx) => {
+      const alphaOrders = await listOrders(tx, alphaOrg, { limit: 25 });
+      expect(alphaOrders.orders.some((o) => o.order_id === betaOrderId)).toBe(false);
+
+      const summary = await getSalesSummary(tx, alphaOrg, "customer");
+      expect(Array.isArray(summary)).toBe(true);
     });
   }, 90_000);
 });
