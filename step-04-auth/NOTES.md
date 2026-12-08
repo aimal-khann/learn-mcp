@@ -1,5 +1,5 @@
 Live MCP URL: `https://learn-mcp-step-04.aimal-khan.workers.dev/mcp`
-Project Defence Video: *(add unlisted YouTube / Loom / Google Drive link here after recording)*
+Project Defence Video: https://youtu.be/AZ3v6KItSRg?si=ENAyoAJZJYdt1L8r
 
 # Step 04 Notes: Authorization with Better Auth and D1
 
