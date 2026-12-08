@@ -12,3 +12,8 @@ https://learn-mcp-step-16.aimal-khan.workers.dev/mcp
 ## Tests
 - `npm test`: **2 test files, 8/8 tests passed** (`tests/security.test.ts` 6/6, `tests/events.test.ts` 2/2).
 
+
+## Reflection
+- **What I learned:** Threat modeling (SECURITY.md), strict JWT ud checks, HMAC-sealed equestState tokens, <untrusted_data> tags, and Forced-RLS udit_logs close real-world MCP attack paths.
+- **What was hard & how I fixed it:** Binding destructive confirmations to (orgId, userId, toolName, argsHash) with expiry so tokens cannot be replayed across companies or tools.
+- **What I'll learn next:** Building automated integration tests, prompt evals, and structured observability.

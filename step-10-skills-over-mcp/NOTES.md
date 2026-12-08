@@ -11,3 +11,8 @@ Live MCP URL: `https://learn-mcp-step-10.aimal-khan.workers.dev/mcp`
 - **Version bumps on update:** Updating settings via the admin-only `update_company_playbook` tool increments `version` (`1.0.1` → `1.0.2`), prompting MCP clients to re-approve the updated skill.
 - **Data-only quoting:** Admin-supplied `focusProductTerms` and `signoffSteps` are length-capped, stripped of control/markdown characters, and rendered inside a fenced JSON `Quoted Company Data (Data Only)` block so user-entered text cannot act as instructions.
 
+
+## Reflection
+- **What I learned:** Skills over MCP give clients repeatable workflows while separating shared playbooks from private, per-company playbooks (Cache-Control: private, no-store).
+- **What was hard & how I fixed it:** Preventing prompt injection when admins customize playbook fields; added sanitizeDataField() and a fenced JSON data-only block.
+- **What I'll learn next:** Persisting multi-turn user drafts and rate limits with Cloudflare Durable Objects.

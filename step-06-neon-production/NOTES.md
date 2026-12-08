@@ -35,3 +35,8 @@ Live MCP URL: `https://learn-mcp-step-06.aimal-khan.workers.dev/mcp`
   3. Query run outside `forTenant()` -> caught by the unset `app.tenant_id` check returning `0` rows on all 5 tables.
 
 
+
+## Reflection
+- **What I learned:** FORCE ROW LEVEL SECURITY + SET LOCAL ROLE stockroom_app + set_config('app.tenant_id', ..., true) inside orTenant() guarantees fail-closed tenant isolation.
+- **What was hard & how I fixed it:** Hyperdrive query caching does not key on session variables; disabled caching (--caching-disabled=true) and added a cross-tenant data matrix test.
+- **What I'll learn next:** Supporting hybrid shared and dedicated enterprise databases across companies.

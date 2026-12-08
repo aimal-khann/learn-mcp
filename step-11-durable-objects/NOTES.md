@@ -18,3 +18,8 @@ Live MCP URL: `https://learn-mcp-step-11.aimal-khan.workers.dev/mcp`
 - Every write tool checks `UserState.checkWriteRateLimit()` (sliding window of **20 write calls per minute** per user).
 - Exceeding the limit returns a clear recoverable error with `retryAfterSeconds` so the model knows when to retry.
 
+
+## Reflection
+- **What I learned:** Keying UserState Durable Objects as org:<orgId>:user:<userId> gives fast per-user draft persistence, 24h alarm cleanup, and sliding-window write rate limiting.
+- **What was hard & how I fixed it:** Avoiding lost drafts if Neon fails during submit_draft; cleared the Durable Object draft only after createOrder() commits.
+- **What I'll learn next:** Offloading bulk CSV imports to background Cloudflare Queues.

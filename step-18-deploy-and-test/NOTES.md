@@ -12,3 +12,8 @@ https://learn-mcp-step-18.aimal-khan.workers.dev/mcp
 ## Project Defence Video
 - Pending recording.
 
+
+## Reflection
+- **What I learned:** Gating production behind workflow_dispatch after staging checks pass, plus ersions:production and ollback:production, makes releases predictable.
+- **What was hard & how I fixed it:** Keeping staging and production Workers cleanly configured in wrangler.jsonc and verifying the 4-part cross-client checklist in Claude and ChatGPT.
+- **What I'll learn next:** Composing all widgets into an intent-driven Generative UI executive dashboard.

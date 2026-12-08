@@ -300,7 +300,9 @@ export function sanitizeErrorForClient(err: unknown): string {
   return raw
     .replace(/postgres(?:ql)?:\/\/[^\s"']+/gi, "[REDACTED_DATABASE_URL]")
     .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED_TOKEN]")
-    .replace(/npg_[A-Za-z0-9]+/g, "[REDACTED_PASSWORD]");
+    .replace(/npg_[A-Za-z0-9]+/g, "[REDACTED_PASSWORD]")
+    .replace(/\b(?:rk|sk)_(?:test|live)_[A-Za-z0-9]+/g, "[REDACTED_STRIPE_KEY]")
+    .replace(/\bwhsec_[A-Za-z0-9]+/g, "[REDACTED_WEBHOOK_SECRET]");
 }
 
 export async function recordAuditLog(

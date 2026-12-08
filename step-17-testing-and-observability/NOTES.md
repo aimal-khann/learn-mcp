@@ -11,3 +11,8 @@ https://learn-mcp-step-17.aimal-khan.workers.dev/mcp
 - **Observability:** Structured JSON tool-call logs (`src/observability.ts`) and Cloudflare Workers Logs + Traces (`wrangler.jsonc`), documented in `OBSERVABILITY.md`.
 - **CI:** `.github/workflows/ci.yml` runs `typecheck`, `evals`, and `test` on push.
 
+
+## Reflection
+- **What I learned:** Structured mcp.tool_call JSON logs and Workers tracing make debugging latency and denials easy without ever logging tokens or customer rows.
+- **What was hard & how I fixed it:** Fixing .github/workflows/ci.yml so Step 17 runs in its own matrix alongside Step 18 and verifying offline contract evals + manual client passes without an API key.
+- **What I'll learn next:** Shipping separate staging and production environments with CI/CD and rollback controls.

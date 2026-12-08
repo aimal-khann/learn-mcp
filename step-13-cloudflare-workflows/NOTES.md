@@ -17,3 +17,8 @@ https://learn-mcp-step-13.aimal-khan.workers.dev/mcp
 - `get_report_status` (`runId`) — returns current step, Workflow state, any error, and the report summary (scoped to `tenant.orgId` via Forced RLS).
 - `approve_report` (`runId`) — admin/owner-only tool that sends the `report-approval` event to the Workflow instance.
 
+
+## Reflection
+- **What I learned:** WorkflowEntrypoint steps (step.do, step.waitForEvent) survive Worker restarts while aggregating paged Postgres reads and pausing for manager approval.
+- **What was hard & how I fixed it:** Ensuring an approver who gets demoted before publishing cannot publish a report; added checkRunAuthority() right before publishing.
+- **What I'll learn next:** Exposing long-running Workflows through the MCP Tasks protocol and a live TaskStatus widget.

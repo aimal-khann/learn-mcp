@@ -24,3 +24,9 @@ In a stateless Cloudflare Worker (`createMcpHandler`), `notify.resourcesChanged(
 - **Claude (`claude.ai`):** Supports tools, `note://{id}` resources, and the `summarize_notes` prompt directly in the chat `+` menu.
 - **ChatGPT (Custom MCP):** Connects to `learn-mcp-step-03` and calls the notes tools, while MCP Resources and Prompts are not yet surfaced in ChatGPT's chat UI (verified via MCP Inspector).
 
+
+## Reflection
+- **What I learned:** Tools are model-controlled, Resources are app/user-attached (
+ote://{id}), and Prompts are user-invoked templates.
+- **What was hard & how I fixed it:** Client differences between Claude and ChatGPT for Resources/Prompts; verified protocol behavior via Vitest and documented client support.
+- **What I'll learn next:** Protecting /mcp with OAuth 2.1, Better Auth, and D1 tenant isolation.

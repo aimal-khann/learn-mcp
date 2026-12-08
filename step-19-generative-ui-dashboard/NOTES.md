@@ -16,3 +16,8 @@ https://learn-mcp-step-19.aimal-khan.workers.dev/mcp
 - **Where Generative UI Excels:** Exploratory manager questions (*"how are we doing?"*, *"compare product revenue"*, *"show pending orders for Karachi Foods"*) skip menu navigation and immediately surface the exact widget + live Neon data.
 - **Where Fixed UI Is Better:** High-frequency, repetitive data entry (e.g., entering 20 orders in a row) or strict compliance/audit forms where layout predictability and keyboard shortcuts matter more than conversational routing.
 
+
+## Reflection
+- **What I learned:** Sharing a unified design system (widgets/theme.ts) and wiring pp.callServerTool drill-downs lets users jump smoothly from KPIs to tables, charts, and forms.
+- **What was hard & how I fixed it:** Ensuring every widget still works with a clean text/JSON fallback when a host doesn't render ui:// HTML frames.
+- **What I'll learn next:** Monetizing the connector with Stripe subscriptions and Durable Object usage metering.

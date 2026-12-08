@@ -12,3 +12,8 @@ https://learn-mcp-step-14.aimal-khan.workers.dev/mcp
 - **`input_required` & Run-Time Authority:** When `endDate - startDate > 366` days, the Workflow pauses in `task_status = 'input_required'` and waits on `step.waitForEvent("task-confirmation")`. On `tasks/update` (`confirm_task`), `verifyTaskUpdateAuthority` verifies the caller is the same `orgId` and `userId` and re-checks D1 `member` to confirm the user is still an active member of the company; if removed while waiting, the task is cancelled with a clear reason.
 - **UI Widget (`TaskStatus`):** `ui://stockroom/task-status.html` renders the live progress bar, status pill, `Refresh Status` / `Cancel Task` / `Confirm & Run` actions, and completed sales summary tables.
 
+
+## Reflection
+- **What I learned:** Supporting 	asks/get, 	asks/cancel, 	asks/update, and 	asks/result alongside standard fallback tools keeps long-running tasks usable across all MCP clients.
+- **What was hard & how I fixed it:** Pausing multi-year ranges (>366 days) with input_required and re-verifying D1 membership inside erifyTaskUpdateAuthority() before resuming.
+- **What I'll learn next:** Publishing deduplicated domain events (order.created, sales.threshold_reached) via Queues.

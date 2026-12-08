@@ -15,3 +15,8 @@ https://learn-mcp-step-20.aimal-khan.workers.dev/mcp
 ## Tests
 - `npm test`: **4 test files** (`billing.test.ts`, `integration.test.ts`, `security.test.ts`, `events.test.ts`).
 
+
+## Reflection
+- **What I learned:** Atomic monthly metering in CompanyBilling DO, URL elicitation to Stripe Checkout outside chat, and HMAC-verified /webhooks/stripe with checkout-session org lookup prevent billing spoofing.
+- **What was hard & how I fixed it:** Adding Pro ( / 1k) and Ultra ( / 5k) tiers alongside Stripe Sandbox k_test_ keys and replay/out-of-order webhook guards.
+- **What I'll learn next:** Combining everything into a brand-new Stockroom Inventory Capstone MCP App.

@@ -21,3 +21,9 @@ Cloudflare Workers run across many isolated instances globally and can recycle a
 - `npx wrangler kv namespace create NOTES` — Create KV namespace before first deploy (paste returned `id` into `wrangler.jsonc`)
 - `npm run deploy` — Deploy `learn-mcp-step-02`
 
+
+## Reflection
+- **What I learned:** Tool descriptions, Zod enums, structuredContent, and eadOnlyHint/destructiveHint annotations directly improve how models pick and call tools.
+- **What was hard & how I fixed it:** Avoiding vague multi-purpose tools; split CRUD operations cleanly and compared them against egisterBadNoteTool.
+- **What I'll learn next:** Exposing data via MCP Resources (
+ote://{id}) and reusable Prompts.

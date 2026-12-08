@@ -13,3 +13,8 @@ Built with React 19 + `@modelcontextprotocol/ext-apps/react` (`useApp`, `useHost
 - Every tool returns both `content` (text fallback for models/clients without UI rendering) and `structuredContent` (for the widget).
 - Every tool callback from a widget goes through the Worker's OAuth + D1 membership + Forced RLS `forTenant()` guard.
 
+
+## Reflection
+- **What I learned:** Bundling React widgets with esbuild into ui:// 	ext/html;profile=mcp-app resources using @modelcontextprotocol/ext-apps/react works portably across Claude and ChatGPT.
+- **What was hard & how I fixed it:** Ensuring widget callbacks (callServerTool) still go through full OAuth + orTenant() checks rather than trusting UI state.
+- **What I'll learn next:** Serving shared and per-company Markdown skills over MCP.

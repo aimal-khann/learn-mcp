@@ -13,3 +13,8 @@ Live MCP URL: `https://learn-mcp-step-12.aimal-khan.workers.dev/mcp`
 ## 2. Looking Ahead: File Uploads Extension
 Currently CSV text travels inside the tool argument (`<= 50 KB`). Once MCP clients support the experimental File Uploads extension (`ext-file-uploads`), `bulk_import_orders` can return a pre-signed Cloudflare R2 upload URL under `org:<orgId>:imports/<importId>.csv` so large files bypass the model's context window completely.
 
+
+## Reflection
+- **What I learned:** Wrapping queued chunks in a TenantEnvelope, using ON CONFLICT DO NOTHING on import_key, and configuring a DLQ makes bulk imports idempotent and resilient.
+- **What was hard & how I fixed it:** Handling users removed from an organization mid-import; re-queried D1 member inside processImportMessage() and marked revoked batches 'refused'.
+- **What I'll learn next:** Orchestrating multi-step durable reports with manager approvals using Cloudflare Workflows.

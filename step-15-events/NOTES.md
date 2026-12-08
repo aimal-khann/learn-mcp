@@ -19,3 +19,8 @@ https://learn-mcp-step-15.aimal-khan.workers.dev/mcp
 ## Project Defence Video
 - Pending recording (tracked in `remaining-tasks.html`).
 
+
+## Reflection
+- **What I learned:** Emitting domain events after transaction commit and deduplicating at both Neon (domain_events) and UserState DO prevents duplicate alerts on queue retries.
+- **What was hard & how I fixed it:** Avoiding repeated monthly threshold alerts on every subsequent order; tracked shouldEmitThreshold per month in UserState.
+- **What I'll learn next:** Hardening every endpoint with a formal threat model, sealed confirmations, and audit logs.

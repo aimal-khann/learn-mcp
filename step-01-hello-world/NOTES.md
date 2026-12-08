@@ -20,3 +20,8 @@ Run from `step-01-hello-world/`:
 - **Inspect locally:** `npx @modelcontextprotocol/inspector` → connect to `http://localhost:8787/mcp` (Streamable HTTP)
 - **Deploy to Cloudflare:** `npx wrangler login` (first time), then `npm run deploy`
 
+
+## Reflection
+- **What I learned:** Creating a fresh McpServer per request inside createMcpHandler keeps Workers stateless and safe under concurrent tool calls.
+- **What was hard & how I fixed it:** Configuring Vitest with @cloudflare/vitest-pool-workers and TypeScript 7 bindings; pinned exact @types/node and wrangler types checks.
+- **What I'll learn next:** Designing stateful toolsets with structured schemas, annotations, and KV storage.

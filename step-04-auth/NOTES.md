@@ -18,3 +18,8 @@ Project Defence Video: https://youtu.be/AZ3v6KItSRg?si=ENAyoAJZJYdt1L8r
 - **Company SSO (`@better-auth/sso`):** An employee signs in interactively with their company's Okta/Entra ID account and clicks consent for the MCP connector.
 - **Enterprise-Managed Authorization:** An IT admin authorizes the MCP server once at the identity provider level; the IdP issues an ID-JAG assertion that our auth server validates (keys, issuer, audience, expiry) and exchanges for an access token with no per-user consent screen.
 
+
+## Reflection
+- **What I learned:** Better Auth + D1 + organization() handles OAuth 2.1, Dynamic Client Registration, and per-request role lookup cleanly.
+- **What was hard & how I fixed it:** Keeping BETTER_AUTH_SECRET consistent across Workers sharing learn-mcp-auth D1 so JWKS decryption succeeds; synced the shared secret and auto-created personal orgs on signup.
+- **What I'll learn next:** Replacing KV notes with a normalized 3NF relational database on Neon Postgres.

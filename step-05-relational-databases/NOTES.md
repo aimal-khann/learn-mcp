@@ -97,3 +97,8 @@ erDiagram
   }
 ```
 
+
+## Reflection
+- **What I learned:** Normalizing flat spreadsheets into 1NF, 2NF, and 3NF with org_id in every key eliminates update, insert, and delete anomalies.
+- **What was hard & how I fixed it:** Keeping fixed parameterized SQL queries safe from model-supplied raw SQL while preserving historical unit_price on order lines.
+- **What I'll learn next:** Adding Cloudflare Hyperdrive, least-privilege roles, and Forced Row-Level Security.
